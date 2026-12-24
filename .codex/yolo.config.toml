@@ -1,3 +1,6 @@
+# UNSAFE OPT-IN PROFILE — do not use for untrusted repositories or code.
+# Disables command approval prompts and permits workspace writes. Use only when
+# you fully understand and accept the consequences; prefer strict.config.toml.
 # Explicit Codex CLI profile: codex -p yolo
 approval_policy = "never"
 sandbox_mode = "workspace-write"
