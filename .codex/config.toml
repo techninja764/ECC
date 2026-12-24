@@ -14,6 +14,10 @@
 # https://developers.openai.com/codex/config-reference
 # https://developers.openai.com/codex/multi-agent
 
+# Explicit safer project defaults; host/admin policy and CLI overrides may differ.
+approval_policy = "on-request"
+sandbox_mode = "read-only"
+
 # Leave top-level model and model_provider unset to inherit other/default choices.
 # Existing ECC instruction key retained for sync compatibility, without claiming
 # support in every Codex version. Consult the supported version's reference.
