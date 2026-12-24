@@ -1,0 +1,52 @@
+name: Temporary branch test comparison
+
+on:
+  push:
+    branches:
+      - ci/test-main-vs-security-2026-12-24
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ecc-test-comparison-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-main:
+    name: npm test on main
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 20
+      - name: Install locked dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts
+      - name: Run npm test
+        run: npm test
+
+  test-security-branch:
+    name: npm test on security branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out security branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: security/harden-defaults-2026-12-24
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 20
+      - name: Install locked dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts
+      - name: Run npm test
+        run: npm test
