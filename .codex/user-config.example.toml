@@ -14,9 +14,10 @@
 # built-in defaults. Uncomment and pin them only if you intentionally want
 # user-level model overrides.
 
-# Existing ECC user-level runtime defaults.
+# Safer user-level runtime defaults. Change to workspace-write only when needed
+# for a trusted project and after reviewing the requested changes.
 approval_policy = "on-request"
-sandbox_mode = "workspace-write"
+sandbox_mode = "read-only"
 web_search = "live"
 
 # Optional external notification command, preserved from the user reference.
