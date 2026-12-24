@@ -1,10 +1,7 @@
 # Environment files
 .env
-.env.local
-.env.*.local
-.env.development
-.env.test
-.env.production
+.env.*
+!.env.example
 
 # API keys and secrets
 *.key
@@ -44,7 +41,7 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 .yarn/
-lerna-debug.log*
+lerna-debug.log
 *.tgz
 
 # Build outputs
