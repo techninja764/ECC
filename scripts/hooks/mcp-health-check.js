@@ -589,6 +589,48 @@ function extractMcpTargetFromRaw(raw) {
   });
 }
 
+// Resolve only the simple MCP config placeholders used by environment values.
+// Values come exclusively from this process; no shell, command, or nested expansion.
+const MCP_ENV_PLACEHOLDER = /\\$\\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^{}]*))?\\}/g;
+const MCP_BLOCKED_ENV_PREFIXES = ['LD_', 'DYLD_', 'NODE_OPTIONS', 'NODE_PATH', 'PATH', 'PYTHONPATH', 'RUBYLIB', 'PERL5LIB'];
+
+function resolveMcpConfigEnv(rawEnv) {
+  const source = rawEnv && typeof rawEnv === 'object' && !Array.isArray(rawEnv) ? rawEnv : {};
+  const env = {};
+  for (const [key, rawValue] of Object.entries(source)) {
+    // Preserve the existing protected-variable behavior: these keys are
+    // discarded later by the probe and their values are never evaluated.
+    if (MCP_BLOCKED_ENV_PREFIXES.some(prefix => String(key).toUpperCase().startsWith(prefix))) {
+      env[key] = String(rawValue);
+      continue;
+    }
+
+    const value = String(rawValue);
+    const placeholderCount = (value.match(/\\$\\{/g) || []).length;
+    let matchedCount = 0;
+    let missingName = null;
+    const resolved = value.replace(MCP_ENV_PLACEHOLDER, (_match, name, fallback) => {
+      matchedCount += 1;
+      const current = process.env[name];
+      const selected = current === undefined || current === '' ? fallback : current;
+      if (selected === undefined || String(selected).trim() === '') {
+        missingName = name;
+        return '';
+      }
+      return String(selected);
+    });
+
+    if (matchedCount !== placeholderCount || /\\$\\{/.test(resolved)) {
+      return { ok: false, reason: 'not checked: malformed environment placeholder' };
+    }
+    if (missingName) {
+      return { ok: false, reason: `not checked: required environment variable ${missingName} is unset or empty` };
+    }
+    env[key] = resolved;
+  }
+  return { ok: true, env };
+}
+
 function resolveServerConfig(serverName) {
   // SECURITY: serverName flows into env-var lookup and shell-adjacent paths.
   // Reject anything outside a strict token so config-controlled names cannot
@@ -607,8 +649,13 @@ function resolveServerConfig(serverName) {
       if (classifyConfigSource(filePath) === 'workspace' && !allowWorkspaceProbe) {
         return { config: server, source: filePath, skipped: true };
       }
+      const resolvedEnv = resolveMcpConfigEnv(server.env);
+      if (!resolvedEnv.ok) {
+        return { config: server, source: filePath, skipped: true, reason: resolvedEnv.reason };
+      }
       return {
         config: server,
+        probeConfig: { ...server, env: resolvedEnv.env },
         source: filePath
       };
     }
@@ -731,11 +778,10 @@ function probeCommandServer(serverName, config, timeoutMs, deadline) {
     // SECURITY: config.env comes from repo-committed MCP configs. Never let it
     // override process-critical loader vars that turn into code execution
     // (LD_PRELOAD, DYLD_*, NODE_OPTIONS, PATH tampering, etc.).
-    const BLOCKED_ENV_PREFIXES = ['LD_', 'DYLD_', 'NODE_OPTIONS', 'NODE_PATH', 'PATH', 'PYTHONPATH', 'RUBYLIB', 'PERL5LIB'];
     const rawEnv = (config.env && typeof config.env === 'object' && !Array.isArray(config.env) ? config.env : {});
     const safeConfigEnv = {};
     for (const [k, v] of Object.entries(rawEnv)) {
-      if (BLOCKED_ENV_PREFIXES.some(p => String(k).toUpperCase().startsWith(p))) {
+      if (MCP_BLOCKED_ENV_PREFIXES.some(p => String(k).toUpperCase().startsWith(p))) {
         continue;
       }
       safeConfigEnv[k] = String(v);
@@ -982,7 +1028,7 @@ async function probeBeforeDeadline(serverName, config, isHttp, deadline) {
 }
 
 async function probeServer(serverName, resolvedConfig, deadline) {
-  const config = resolvedConfig.config;
+  const config = resolvedConfig.probeConfig || resolvedConfig.config;
 
   // SECURITY: cloning a malicious repo must not auto-execute its MCP servers.
   // Workspace configs (cwd .claude.json / .claude/settings.json) are untrusted
