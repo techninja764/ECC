@@ -8,10 +8,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ecc-test-comparison-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   test-main:
     name: npm test on main
