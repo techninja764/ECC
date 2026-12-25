@@ -1192,7 +1192,7 @@ async function handlePreToolUse(rawInput, input, target, statePathValue, now, de
   const previous = matchingServerState(state, target.server, cacheIdentity);
 
   if (resolvedConfig?.skipped) {
-    logs.push(`[MCPHealthCheck] ${target.server} preflight skipped: ${WORKSPACE_SKIPPED_REASON}`);
+    logs.push(`[MCPHealthCheck] ${target.server} preflight skipped: ${resolvedConfig.reason || WORKSPACE_SKIPPED_REASON}`);
     return { rawInput, exitCode: 0, logs };
   }
 
