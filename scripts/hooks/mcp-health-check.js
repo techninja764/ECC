@@ -1239,7 +1239,7 @@ async function handlePreToolUse(rawInput, input, target, statePathValue, now, de
       if (!resolvedConfig || resolvedConfig.skipped) {
         markUnhealthy(state, target.server, now, probe.failureCode, probe.reason, completedFailureIdentity);
         saveState(statePathValue, state, target.server);
-        logs.push(`[MCPHealthCheck] ${target.server} reconnect reprobe skipped: ${resolvedConfig ? WORKSPACE_SKIPPED_REASON : 'no MCP config available'}`);
+        logs.push(`[MCPHealthCheck] ${target.server} reconnect reprobe skipped: ${resolvedConfig ? (resolvedConfig.reason || WORKSPACE_SKIPPED_REASON) : 'no MCP config available'}`);
         return { rawInput, exitCode: 0, logs };
       }
       const replacement = resolvedConfig.config || {};
@@ -1347,7 +1347,7 @@ async function handlePostToolUseFailure(rawInput, input, target, statePathValue,
   }
 
   if (resolvedConfig.skipped) {
-    logs.push(`[MCPHealthCheck] ${target.server} reconnect reprobe skipped: ${WORKSPACE_SKIPPED_REASON}`);
+    logs.push(`[MCPHealthCheck] ${target.server} reconnect reprobe skipped: ${resolvedConfig.reason || WORKSPACE_SKIPPED_REASON}`);
     return { rawInput, exitCode: 0, logs };
   }
   let reprobe;
