@@ -311,6 +311,84 @@ async function runTests() {
     }
   })) passed++; else failed++;
 
+  const envProbeFixture = (name, configEnv, parentEnv = {}) => {
+    const dir = createTempDir();
+    const configPath = path.join(dir, 'config.json');
+    const statePath = path.join(dir, 'state.json');
+    const markerPath = path.join(dir, 'probe.txt');
+    const serverScript = path.join(dir, 'server.js');
+    fs.writeFileSync(serverScript, `require('fs').writeFileSync(${JSON.stringify(markerPath)}, String(process.env.TARGET_VALUE || process.env.PATH || '')); setInterval(() => {}, 1000);`);
+    writeConfig(configPath, { mcpServers: { envprobe: { command: process.execPath, args: [serverScript], env: configEnv } } });
+    const result = runHook({ tool_name: 'mcp__envprobe__ping', tool_input: {} }, {
+      CLAUDE_HOOK_EVENT_NAME: 'PreToolUse', ECC_MCP_CONFIG_PATH: configPath,
+      ECC_MCP_HEALTH_STATE_PATH: statePath, ECC_MCP_HEALTH_TIMEOUT_MS: '150',
+      ...parentEnv
+    });
+    return { dir, statePath, markerPath, result };
+  };
+
+  if (test('resolves a set ${VAR} from process.env without logging its value', () => {
+    const secret = 'test-secret-value-never-log';
+    const fixture = envProbeFixture('set', { TARGET_VALUE: '${ECC_TEST_MCP_TOKEN}' }, { ECC_TEST_MCP_TOKEN: secret });
+    try {
+      assert.strictEqual(fixture.result.code, 0, fixture.result.stderr);
+      assert.strictEqual(fs.readFileSync(fixture.markerPath, 'utf8'), secret);
+      assert.ok(!fixture.result.stderr.includes(secret), 'Resolved environment value must never be logged');
+      assert.strictEqual(readState(fixture.statePath).servers.envprobe.status, 'healthy');
+    } finally { cleanupTempDir(fixture.dir); }
+  })) passed++; else failed++;
+
+  if (test('skips a probe when a required variable is unset', () => {
+    const fixture = envProbeFixture('unset', { TARGET_VALUE: '${ECC_TEST_MCP_MISSING}' }, { ECC_TEST_MCP_MISSING: null });
+    try {
+      assert.strictEqual(fixture.result.code, 0, fixture.result.stderr);
+      assert.match(fixture.result.stderr, /not checked: required environment variable ECC_TEST_MCP_MISSING/);
+      assert.ok(!fs.existsSync(fixture.markerPath), 'Missing required value must not launch the probe');
+      assert.ok(!fs.existsSync(fixture.statePath), 'Skipped probe must not record unhealthy state');
+    } finally { cleanupTempDir(fixture.dir); }
+  })) passed++; else failed++;
+
+  if (test('skips a probe when a required variable is empty', () => {
+    const fixture = envProbeFixture('empty', { TARGET_VALUE: '${ECC_TEST_MCP_EMPTY}' }, { ECC_TEST_MCP_EMPTY: '' });
+    try {
+      assert.strictEqual(fixture.result.code, 0, fixture.result.stderr);
+      assert.match(fixture.result.stderr, /not checked: required environment variable ECC_TEST_MCP_EMPTY/);
+      assert.ok(!fs.existsSync(fixture.markerPath), 'Empty required value must not launch the probe');
+      assert.ok(!fs.existsSync(fixture.statePath));
+    } finally { cleanupTempDir(fixture.dir); }
+  })) passed++; else failed++;
+
+  if (test('uses the configured default for an unset variable', () => {
+    const fixture = envProbeFixture('default', { TARGET_VALUE: '${ECC_TEST_MCP_DEFAULT:-safe-default}' }, { ECC_TEST_MCP_DEFAULT: null });
+    try {
+      assert.strictEqual(fixture.result.code, 0, fixture.result.stderr);
+      assert.strictEqual(fs.readFileSync(fixture.markerPath, 'utf8'), 'safe-default');
+      assert.ok(!fixture.result.stderr.includes('safe-default'));
+      assert.strictEqual(readState(fixture.statePath).servers.envprobe.status, 'healthy');
+    } finally { cleanupTempDir(fixture.dir); }
+  })) passed++; else failed++;
+
+  if (test('skips malformed environment placeholders without launching the probe', () => {
+    const fixture = envProbeFixture('malformed', { TARGET_VALUE: '${ECC_TEST_MCP_MALFORMED' });
+    try {
+      assert.strictEqual(fixture.result.code, 0, fixture.result.stderr);
+      assert.match(fixture.result.stderr, /not checked: malformed environment placeholder/);
+      assert.ok(!fs.existsSync(fixture.markerPath));
+      assert.ok(!fs.existsSync(fixture.statePath));
+    } finally { cleanupTempDir(fixture.dir); }
+  })) passed++; else failed++;
+
+  if (test('does not allow protected PATH from MCP config to override the process PATH', () => {
+    const originalPath = path.join(os.tmpdir(), 'ecc-safe-path');
+    const fixture = envProbeFixture('protected', { PATH: 'attacker-controlled-path', TARGET_VALUE: 'ok' }, { PATH: originalPath });
+    try {
+      assert.strictEqual(fixture.result.code, 0, fixture.result.stderr);
+      assert.strictEqual(fs.readFileSync(fixture.markerPath, 'utf8'), originalPath);
+      assert.ok(!fixture.result.stderr.includes('attacker-controlled-path'));
+      assert.strictEqual(readState(fixture.statePath).servers.envprobe.status, 'healthy');
+    } finally { cleanupTempDir(fixture.dir); }
+  })) passed++; else failed++;
+
   if (test('passes through non-MCP tools untouched', () => {
     const result = runHook(
       { tool_name: 'Read', tool_input: { file_path: 'README.md' } },
