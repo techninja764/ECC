@@ -380,7 +380,7 @@ async function runTests() {
 
   if (test('does not allow protected PATH from MCP config to override the process PATH', () => {
     const originalPath = path.join(os.tmpdir(), 'ecc-safe-path');
-    const fixture = envProbeFixture('protected', { PATH: 'attacker-controlled-path', TARGET_VALUE: 'ok' }, { PATH: originalPath });
+    const fixture = envProbeFixture('protected', { PATH: 'attacker-controlled-path' }, { PATH: originalPath, TARGET_VALUE: null });
     try {
       assert.strictEqual(fixture.result.code, 0, fixture.result.stderr);
       assert.strictEqual(fs.readFileSync(fixture.markerPath, 'utf8'), originalPath);
