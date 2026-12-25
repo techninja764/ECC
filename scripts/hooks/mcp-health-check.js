@@ -591,7 +591,7 @@ function extractMcpTargetFromRaw(raw) {
 
 // Resolve only the simple MCP config placeholders used by environment values.
 // Values come exclusively from this process; no shell, command, or nested expansion.
-const MCP_ENV_PLACEHOLDER = /\\$\\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^{}]*))?\\}/g;
+const MCP_ENV_PLACEHOLDER = /\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^{}]*))?\}/g;
 const MCP_BLOCKED_ENV_PREFIXES = ['LD_', 'DYLD_', 'NODE_OPTIONS', 'NODE_PATH', 'PATH', 'PYTHONPATH', 'RUBYLIB', 'PERL5LIB'];
 
 function resolveMcpConfigEnv(rawEnv) {
@@ -606,7 +606,7 @@ function resolveMcpConfigEnv(rawEnv) {
     }
 
     const value = String(rawValue);
-    const placeholderCount = (value.match(/\\$\\{/g) || []).length;
+    const placeholderCount = (value.match(/\$\{/g) || []).length;
     let matchedCount = 0;
     let missingName = null;
     const resolved = value.replace(MCP_ENV_PLACEHOLDER, (_match, name, fallback) => {
@@ -620,7 +620,7 @@ function resolveMcpConfigEnv(rawEnv) {
       return String(selected);
     });
 
-    if (matchedCount !== placeholderCount || /\\$\\{/.test(resolved)) {
+    if (matchedCount !== placeholderCount || /\$\{/.test(resolved)) {
       return { ok: false, reason: 'not checked: malformed environment placeholder' };
     }
     if (missingName) {
