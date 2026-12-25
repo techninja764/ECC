@@ -1,4 +1,4 @@
-name: Temporary branch test comparison
+name: Temporary branch test comparison (rerun)
 
 on:
   push:
